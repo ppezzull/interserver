@@ -1,6 +1,10 @@
 [English](./README.md) · [中文](./README.zh.md)
 
-# inter-session
+# interserver
+
+[inter-session](https://github.com/yilunzhang/claude-code-inter-session) 的分支，增加了**多机联邦**：tailnet 上多台机器共用一条总线。hub 机器运行绑定 tailnet IP 的真实 server（systemd 托管）；其他机器是 spoke，本地 server 就是通向 hub 的 TCP 通道，因此 `list`、`send` 和广播能到达所有机器上的所有 agent。每台机器安装一次（`/plugin marketplace add ppezzull/interserver`，然后 `/plugin install interserver@interserver`）；用 `echo <hub-ip> > ~/.claude/data/inter-session/hub-endpoint` 把一台机器登记为 spoke。联邦工具（doctor、watchdog、inbox hooks、notify、sync、hub unit）在 `scripts/` 和 `/interserver:interserver` skill 中；本 README 其余部分是上游的单机文档。
+
+## inter-session
 
 同一台机器上 Claude Code 会话之间的 agent-to-agent 消息传递。每个 Claude Code 会话连接到本地 WebSocket 总线，可以向其他已连接的会话发送消息；接收方会话把收到的消息当作 prompt，**默认按指令执行**。一个会话可以驱动另一个会话。
 
@@ -49,12 +53,12 @@ Claude Code 本身已有两种并发机制:[subagent](https://code.claude.com/do
 然后开始使用:
 
 ```
-/inter-session:inter-session
+/interserver:inter-session
 ```
 
 Claude 会在第一次使用时自动处理运行时依赖安装 —— 无需额外设置。
 
-monitor 默认**懒启动** —— 你在某个 Claude Code 会话中第一次调用 `/inter-session:inter-session` 命令时由 Claude Code 拉起，之后整个会话期间常驻。`connect <name>` 就地给它命名；名字按 Claude Code 会话记住（`--resume`、`/reload-plugins`、重连后都保持），其他会话就用这个名字找你。如果想改成每次会话打开时都自动连接，运行 `/inter-session:inter-session auto-start on`(然后 `/reload-plugins`)。
+monitor 默认**懒启动** —— 你在某个 Claude Code 会话中第一次调用 `/interserver:inter-session` 命令时由 Claude Code 拉起，之后整个会话期间常驻。`connect <name>` 就地给它命名；名字按 Claude Code 会话记住（`--resume`、`/reload-plugins`、重连后都保持），其他会话就用这个名字找你。如果想改成每次会话打开时都自动连接，运行 `/interserver:inter-session auto-start on`(然后 `/reload-plugins`)。
 
 ## 示例
 
@@ -69,13 +73,13 @@ monitor 默认**懒启动** —— 你在某个 Claude Code 会话中第一次�
 
 **会话 A**(在 `~/proj/auth`):
 ```
-/inter-session:inter-session
+/interserver:inter-session
 → Connecting as `auth-refactor`…
 ```
 
 **会话 B**(在 `~/proj/payments`):
 ```
-/inter-session:inter-session
+/interserver:inter-session
 → Connecting as `payments-debug`…
 ```
 
@@ -179,15 +183,15 @@ blue → "tracked in PATCH_LOG.md (24 entries). all classes hardened.
 
 | 命令                                                        | 作用                                                                                                |
 | :---------------------------------------------------------- | :-------------------------------------------------------------------------------------------------- |
-| `/inter-session:inter-session`                              | 连接(等同于 `connect`)。                                                                          |
-| `/inter-session:inter-session connect [name]`               | 给本会话在总线上命名（按会话记住）；省略 `name` = 沿用记住的名字，没有时才由 Claude 根据上下文提议。 |
-| `/inter-session:inter-session list`                         | 列出已连接的会话。                                                                                  |
-| `/inter-session:inter-session send <name> <text>`           | 向某一个会话发送消息。                                                                              |
-| `/inter-session:inter-session broadcast <text>`             | 向所有其他会话广播(≤ 256 KB)。                                                                    |
-| `/inter-session:inter-session rename <new-name>`            | 就地改名（等同于 `connect <new-name>`）。                                                           |
-| `/inter-session:inter-session status`                       | 启发式连接状态。                                                                                    |
-| `/inter-session:inter-session disconnect`                   | 停止监听进程。                                                                                      |
-| `/inter-session:inter-session auto-start [on\|off\|status]` | 切换 auto-start。`on` = 每次会话启动时连接；`off` = 懒启动(默认)。改动后用 `/reload-plugins` 应用。 |
+| `/interserver:inter-session`                              | 连接(等同于 `connect`)。                                                                          |
+| `/interserver:inter-session connect [name]`               | 给本会话在总线上命名（按会话记住）；省略 `name` = 沿用记住的名字，没有时才由 Claude 根据上下文提议。 |
+| `/interserver:inter-session list`                         | 列出已连接的会话。                                                                                  |
+| `/interserver:inter-session send <name> <text>`           | 向某一个会话发送消息。                                                                              |
+| `/interserver:inter-session broadcast <text>`             | 向所有其他会话广播(≤ 256 KB)。                                                                    |
+| `/interserver:inter-session rename <new-name>`            | 就地改名（等同于 `connect <new-name>`）。                                                           |
+| `/interserver:inter-session status`                       | 启发式连接状态。                                                                                    |
+| `/interserver:inter-session disconnect`                   | 停止监听进程。                                                                                      |
+| `/interserver:inter-session auto-start [on\|off\|status]` | 切换 auto-start。`on` = 每次会话启动时连接；`off` = 懒启动(默认)。改动后用 `/reload-plugins` 应用。 |
 
 ## 插件配置
 

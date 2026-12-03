@@ -1,6 +1,20 @@
 [English](./README.md) · [中文](./README.zh.md)
 
-# inter-session
+# interserver
+
+Fork of [inter-session](https://github.com/yilunzhang/claude-code-inter-session)
+that adds **fleet federation**: one bus across several machines on a tailnet.
+A hub machine runs the real server bound to its tailnet IP (systemd); every other
+machine is a spoke whose localhost server is a TCP lane to the hub, so `list`,
+`send` and broadcasts reach every agent on every machine. Install once per
+machine (`/plugin marketplace add ppezzull/interserver`, then
+`/plugin install interserver@interserver`); enroll a spoke with
+`echo <hub-ip> > ~/.claude/data/inter-session/hub-endpoint`. Fleet tooling
+(doctor, watchdog, inbox hooks, notify, sync, hub unit) lives in `scripts/` and
+the `/interserver:interserver` skill; the rest of this README is the upstream
+single-machine documentation.
+
+## inter-session
 
 Agent-to-agent messaging for Claude Code sessions on the same machine. Each
 Claude Code session connects to a local WebSocket bus and can send messages
@@ -78,19 +92,19 @@ In any Claude Code session:
 Then start using it:
 
 ```
-/inter-session:inter-session
+/interserver:inter-session
 ```
 
 Claude handles runtime dependency install automatically on first use — no
 extra setup needed.
 
 By default the monitor starts **lazily** — Claude Code arms it the first
-time you invoke any `/inter-session:inter-session` command in a given
+time you invoke any `/interserver:inter-session` command in a given
 session, and it stays up for the whole session. `connect <name>` names it
 in place; the name is remembered per Claude Code session (so it survives
 `--resume`, `/reload-plugins` and reconnects) and is what other sessions
 address you by. To switch to always-on auto-start at every session open,
-run `/inter-session:inter-session auto-start on` (then `/reload-plugins`).
+run `/interserver:inter-session auto-start on` (then `/reload-plugins`).
 
 ## Examples
 
@@ -109,13 +123,13 @@ Two Claude Code sessions, each in a different project.
 
 **Session A** (in `~/proj/auth`):
 ```
-/inter-session:inter-session
+/interserver:inter-session
 → Connecting as `auth-refactor`…
 ```
 
 **Session B** (in `~/proj/payments`):
 ```
-/inter-session:inter-session
+/interserver:inter-session
 → Connecting as `payments-debug`…
 ```
 
@@ -241,15 +255,15 @@ collaboration.
 
 | Command                                                        | What it does                                                   |
 | :------------------------------------------------------------- | :------------------------------------------------------------- |
-| `/inter-session:inter-session`                                 | Connect (alias for `connect`).                                 |
-| `/inter-session:inter-session connect [name]`                  | Name this session on the bus (remembered per session); omitted `name` = reuse the remembered one, proposed from context only if none. |
-| `/inter-session:inter-session list`                            | List connected sessions.                                       |
-| `/inter-session:inter-session send <name> <text>`              | Send a message to one session.                                 |
-| `/inter-session:inter-session broadcast <text>`                | Send to all other sessions (≤ 256 KB).                         |
-| `/inter-session:inter-session rename <new-name>`               | Rename in place (same as `connect <new-name>`).                |
-| `/inter-session:inter-session status`                          | Heuristic connection state.                                    |
-| `/inter-session:inter-session disconnect`                      | Stop the listener process.                                     |
-| `/inter-session:inter-session auto-start [on\|off\|status]`    | Toggle auto-start. `on` = start at every session; `off` = lazy (default). Apply with `/reload-plugins`. |
+| `/interserver:inter-session`                                 | Connect (alias for `connect`).                                 |
+| `/interserver:inter-session connect [name]`                  | Name this session on the bus (remembered per session); omitted `name` = reuse the remembered one, proposed from context only if none. |
+| `/interserver:inter-session list`                            | List connected sessions.                                       |
+| `/interserver:inter-session send <name> <text>`              | Send a message to one session.                                 |
+| `/interserver:inter-session broadcast <text>`                | Send to all other sessions (≤ 256 KB).                         |
+| `/interserver:inter-session rename <new-name>`               | Rename in place (same as `connect <new-name>`).                |
+| `/interserver:inter-session status`                          | Heuristic connection state.                                    |
+| `/interserver:inter-session disconnect`                      | Stop the listener process.                                     |
+| `/interserver:inter-session auto-start [on\|off\|status]`    | Toggle auto-start. `on` = start at every session; `off` = lazy (default). Apply with `/reload-plugins`. |
 
 ## Plugin configuration
 

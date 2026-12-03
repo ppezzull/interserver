@@ -13,7 +13,7 @@ BIN_DIR = SKILL_DIR / "bin"
 class TestPluginJson:
     def test_loads(self):
         cfg = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text())
-        assert cfg["name"] == "inter-session"
+        assert cfg["name"] == "interserver"
         assert cfg["monitors"] == "./monitors/monitors.json"
 
     def test_no_explicit_skills_key(self):
@@ -44,20 +44,20 @@ class TestMonitorsJson:
         m = monitors[0]
         assert m["name"] == "inter-session-client"
         assert m["description"] == "inter-session messages"
-        assert m["when"] in ("always", "on-skill-invoke:inter-session:inter-session")
+        assert m["when"] in ("always", "on-skill-invoke:interserver:inter-session")
         assert "${CLAUDE_PLUGIN_ROOT}/skills/inter-session/bin/client.py" in m["command"]
 
     def test_default_when_is_lazy_and_namespaced(self):
         """The default ships lazy — sessions that never use the bus pay
         nothing. The skill name in the trigger MUST be the plugin-namespaced
         one: CC emits the invoked command's own name, and a plugin skill is
-        dispatched as `inter-session:inter-session`, so the bare
+        dispatched as `interserver:inter-session`, so the bare
         `on-skill-invoke:inter-session` never matched and the plugin monitor
         never armed. Users who want always-on flip with
         `/inter-session auto-start on`.
         """
         m = json.loads((REPO / "monitors" / "monitors.json").read_text())[0]
-        assert m["when"] == "on-skill-invoke:inter-session:inter-session"
+        assert m["when"] == "on-skill-invoke:interserver:inter-session"
 
     def test_command_works_in_plugin_dir_mode(self):
         """`--plugin-dir` mode does NOT run the userConfig prompt, so the

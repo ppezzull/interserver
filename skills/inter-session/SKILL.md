@@ -306,7 +306,7 @@ surface this to the user after running.
 | `/inter-session auto-start off`         | `python3 <bin>/auto_start.py --off`               |
 
 `on` = `when: "always"` (start at every session open).
-`off` = `when: "on-skill-invoke:inter-session:inter-session"` (lazy:
+`off` = `when: "on-skill-invoke:interserver:inter-session"` (lazy:
 starts when this skill is first invoked in a session). The default for
 fresh installs is `off` (lazy). The trigger names the plugin-namespaced
 skill on purpose: CC matches the invoked command's own name.

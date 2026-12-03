@@ -709,7 +709,59 @@ class Server:
             pass
 
 
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def lane_target(argv: list[str], env, endpoint: Path) -> tuple[str, int, int] | None:
+    """Fleet spoke: return (hub, hub_port, local_port) if this localhost server
+    must be a TCP lane to the hub instead of an island bus, else None.
+
+    A machine is enrolled when INTERSERVER_HUB is set or the hub-endpoint file
+    exists. The hub itself runs with --host <tailnet ip>, never a lane."""
+    hub = env.get("INTERSERVER_HUB") or (endpoint.read_text().strip() if endpoint.exists() else "")
+    if not hub:
+        return None
+    host = argv[argv.index("--host") + 1] if "--host" in argv else "127.0.0.1"
+    if host not in LOOPBACK:
+        return None
+    port = int(argv[argv.index("--port") + 1]) if "--port" in argv else shared.DEFAULT_PORT
+    return hub, int(env.get("INTERSERVER_PORT") or port), port
+
+
+def run_lane(argv: list[str]) -> int:
+    """Forward 127.0.0.1:<port> to the hub with the bundled forwarder.py.
+
+    Positional form (`server.py 127.0.0.1 9473 <hub> 9473`) is the lane itself;
+    the flag form comes from spawn.py's election and is turned into a lane."""
+    import runpy
+    fwd = str(Path(__file__).with_name("forwarder.py"))
+    if argv and not argv[0].startswith("-"):
+        sys.argv = [fwd, *argv]
+        runpy.run_path(fwd, run_name="__main__")
+        return 0
+    hub, hub_port, port = lane_target(argv, os.environ, shared.data_dir() / "hub-endpoint")
+    if "--fd" in argv:
+        # spawn.py hands us the port pre-bound; release it so the forwarder can bind.
+        os.close(int(argv[argv.index("--fd") + 1]))
+    probe = socket.socket()
+    try:
+        probe.bind(("127.0.0.1", port))
+    except OSError:
+        return 0  # lane already up elsewhere: never touch its pidfile
+    finally:
+        probe.close()
+    # The forwarder writes no pidfile; clients' identity check needs one.
+    shared.write_server_identity(os.getpid(), "127.0.0.1", port)
+    sys.argv = [fwd, "127.0.0.1", str(port), hub, str(hub_port)]
+    runpy.run_path(fwd, run_name="__main__")
+    return 0
+
+
 def main() -> int:
+    argv = sys.argv[1:]
+    if (argv and not argv[0].startswith("-")) or lane_target(
+            argv, os.environ, shared.data_dir() / "hub-endpoint"):
+        return run_lane(argv)
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=shared.DEFAULT_PORT)

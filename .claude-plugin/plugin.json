@@ -1,7 +1,7 @@
 {
-  "name": "inter-session",
-  "version": "0.2.0",
-  "description": "Inter-agent messaging for Claude Code sessions on the same machine.",
+  "name": "interserver",
+  "version": "0.3.0",
+  "description": "Agent-to-agent messaging for Claude Code sessions, on one machine or federated across a tailnet (hub + spoke lanes).",
   "monitors": "./monitors/monitors.json",
   "userConfig": {
     "port": {

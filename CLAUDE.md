@@ -11,9 +11,9 @@ exchange messages that drive actions in the receiving session.
 Two install modes, **both supported and tested**:
 
 - **Plugin** (recommended): `/plugin marketplace add …` → `/plugin
-  install inter-session@inter-session`, or `claude --plugin-dir <repo>`
+  install interserver@interserver`, or `claude --plugin-dir <repo>`
   for local dev. Adds `userConfig` (port, idle-shutdown) and
-  `monitors.json`. User invokes as `/inter-session:inter-session …`.
+  `monitors.json`. User invokes as `/interserver:inter-session …`.
 - **Standalone skill**: clone or symlink `skills/inter-session/` to
   `~/.claude/skills/inter-session/` (e.g. `ln -s
   <repo>/skills/inter-session ~/.claude/skills/inter-session`). The
@@ -47,7 +47,7 @@ inside the skill dir** (`skills/inter-session/bin/`). The plugin's
 monitor `when` defaults to `on-skill-invoke:inter-session` (lazy);
 `bin/auto_start.py` flips it to `always` when the user runs
 `/inter-session auto-start on`. **The trigger must name the
-plugin-namespaced skill, `on-skill-invoke:inter-session:inter-session`**:
+plugin-namespaced skill, `on-skill-invoke:interserver:inter-session`**:
 CC matches the invoked command's own name, and a marketplace plugin's
 skill is dispatched as `<plugin>:<skill>`. The bare
 `on-skill-invoke:inter-session` never matched, which is why earlier
@@ -60,6 +60,18 @@ abbreviated label, the actual path is
 `skills/inter-session/bin/<script>.py`.
 
 Single user, single machine. Unix-only (macOS / Linux / WSL2).
+
+## Fleet federation (this fork)
+
+`bin/server.py` has a **lane mode**: if `INTERSERVER_HUB` is set or
+`<data_dir>/hub-endpoint` exists and the requested host is loopback, `main()`
+never starts the bus — it releases the elected fd and runs `bin/forwarder.py`
+to the hub (`lane_target` / `run_lane`, tests in `tests/test_lane_mode.py`).
+The positional form `server.py 127.0.0.1 9473 <hub> 9473` is the lane itself.
+The hub runs the unmodified server with `--host <tailnet ip>` from a copy at
+`<data_dir>/hub/bin/` under systemd (`scripts/hub/`). Fleet scripts in
+`scripts/` locate the plugin with `~/.claude/plugins/cache/*/*/*/skills/inter-session/bin`.
+Don't reintroduce the old wrapper that overwrote the plugin's `server.py`.
 
 ## Common commands
 
@@ -251,7 +263,7 @@ prose so prose edits can't accidentally drop a guardrail.
 - **Don't use `${user_config.*}` substitution in `monitors.json`** —
   see invariant above.
 - **Don't put the bare skill name in the monitor's `when`.** It must be
-  `on-skill-invoke:inter-session:inter-session` (plugin-namespaced); the
+  `on-skill-invoke:interserver:inter-session` (plugin-namespaced); the
   bare form silently never arms the monitor.
 - **Don't restart the listener to rename it.** Use `connect.py --name`
   (in place); a restarted plugin monitor is not re-armed by CC in the

@@ -7,12 +7,12 @@ honored as an override if set.
 
 Modes:
   always                                        start at every CC session open
-  on-skill-invoke:inter-session:inter-session   start when the skill is first
+  on-skill-invoke:interserver:inter-session   start when the skill is first
                                                 invoked in a session
 
 The trigger names the plugin-namespaced skill (`<plugin>:<skill>`): CC
 matches it against the invoked command's own name, which for a plugin
-skill is `inter-session:inter-session`. The bare `inter-session` never
+skill is `interserver:inter-session`. The bare `inter-session` never
 matches, so the monitor would never arm.
 
 Changes take effect on `/reload-plugins` or the next CC session.
@@ -28,7 +28,7 @@ import tempfile
 from pathlib import Path
 
 ALWAYS = "always"
-LAZY = "on-skill-invoke:inter-session:inter-session"
+LAZY = "on-skill-invoke:interserver:inter-session"
 MONITOR_NAME = "inter-session-client"
 
 

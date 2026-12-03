@@ -1,0 +1,16 @@
+[Unit]
+Description=inter-session fleet hub (tailnet)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=ppezz
+Environment=INTER_SESSION_NO_REEXEC=1
+ExecStart=/usr/bin/python3 /home/ppezz/.claude/data/inter-session/hub/bin/server.py --host 100.70.94.8 --port 9473 --idle-shutdown-minutes 525600
+Restart=always
+RestartSec=3
+StandardOutput=append:/home/ppezz/.claude/data/inter-session/server.log
+StandardError=append:/home/ppezz/.claude/data/inter-session/server.log
+
+[Install]
+WantedBy=multi-user.target
