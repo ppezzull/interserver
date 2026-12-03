@@ -744,6 +744,9 @@ def run_lane(argv: list[str]) -> int:
         # spawn.py hands us the port pre-bound; release it so the forwarder can bind.
         os.close(int(argv[argv.index("--fd") + 1]))
     probe = socket.socket()
+    # REUSEADDR like the forwarder: a TIME_WAIT left by the old server must not
+    # read as "lane already up" (only a live LISTEN on the port should).
+    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         probe.bind(("127.0.0.1", port))
     except OSError:
