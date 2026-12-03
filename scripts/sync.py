@@ -28,8 +28,10 @@ DEFAULT_TIMEOUT = 120
 
 def plugin_bin() -> str:
     import glob
-    cands = sorted(glob.glob(os.path.expanduser(
-        "~/.claude/plugins/cache/*/*/*/skills/inter-session/bin")))
+    base = os.path.expanduser("~/.claude/plugins/cache")
+    # new plugin first; the old inter-session cache only as fallback
+    cands = (sorted(glob.glob(base + "/inter-session/inter-session/*/skills/inter-session/bin"))
+             + sorted(glob.glob(base + "/*/interserver/*/skills/inter-session/bin")))
     if not cands:
         sys.exit("plugin bin not found")
     return cands[-1]

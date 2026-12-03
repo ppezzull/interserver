@@ -4,7 +4,7 @@
 set -uo pipefail
 
 DATA="$HOME/.claude/data/inter-session"
-PLUGIN=$(ls -d "$HOME"/.claude/plugins/cache/*/*/*/skills/inter-session 2>/dev/null | sort -V | tail -1)
+PLUGIN=$( (ls -d "$HOME"/.claude/plugins/cache/*/interserver/*/skills/inter-session | sort -V | tail -1; ls -d "$HOME"/.claude/plugins/cache/inter-session/inter-session/*/skills/inter-session | sort -V | tail -1) 2>/dev/null | head -1 )
 HUB="${INTERSERVER_HUB:-$(cat "$DATA/hub-endpoint" 2>/dev/null || echo 100.70.94.8)}"
 PORT=9473
 FAIL=0

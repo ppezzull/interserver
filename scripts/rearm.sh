@@ -35,7 +35,7 @@ DATA_DIR="${INTER_SESSION_DATA_DIR:-$HOME/.claude/data/inter-session}"
 if [[ $# -ge 2 ]]; then
     BIN="$2"
 else
-    BIN="$(ls -d "$HOME"/.claude/plugins/cache/*/*/*/skills/inter-session/bin 2>/dev/null | sort -V | tail -1)"
+    BIN="$( (ls -d "$HOME"/.claude/plugins/cache/*/interserver/*/skills/inter-session/bin | sort -V | tail -1; ls -d "$HOME"/.claude/plugins/cache/inter-session/inter-session/*/skills/inter-session/bin | sort -V | tail -1) 2>/dev/null | head -1 )"
 fi
 [[ -d "$BIN" ]] || { echo "rearm: plugin bin dir not found; pass it explicitly" >&2; exit 1; }
 [[ -x "$BIN/client.py" ]] || { echo "rearm: $BIN/client.py missing" >&2; exit 1; }

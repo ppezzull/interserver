@@ -1,6 +1,6 @@
 {
   "name": "interserver",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Agent-to-agent messaging for Claude Code sessions, on one machine or federated across a tailnet (hub + spoke lanes).",
   "monitors": "./monitors/monitors.json",
   "userConfig": {

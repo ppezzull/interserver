@@ -15,7 +15,7 @@
 #   sendmsg.sh --status                           # list connected sessions
 set -euo pipefail
 
-BIN="${INTER_SESSION_BIN:-$(ls -d "$HOME"/.claude/plugins/cache/*/*/*/skills/inter-session/bin 2>/dev/null | sort -V | tail -1)}"
+BIN="${INTER_SESSION_BIN:-$( (ls -d "$HOME"/.claude/plugins/cache/*/interserver/*/skills/inter-session/bin | sort -V | tail -1; ls -d "$HOME"/.claude/plugins/cache/inter-session/inter-session/*/skills/inter-session/bin | sort -V | tail -1) 2>/dev/null | head -1 )}"
 [[ -d "$BIN" ]] || { echo "sendmsg: plugin bin dir not found (set INTER_SESSION_BIN)" >&2; exit 1; }
 
 case "${1:-}" in

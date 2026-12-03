@@ -19,7 +19,7 @@ set -uo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
 DATA="$HOME/.claude/data/inter-session"
-BIN=$(ls -d "$HOME"/.claude/plugins/cache/*/*/*/skills/inter-session/bin 2>/dev/null | sort -V | tail -1)
+BIN=$( (ls -d "$HOME"/.claude/plugins/cache/*/interserver/*/skills/inter-session/bin | sort -V | tail -1; ls -d "$HOME"/.claude/plugins/cache/inter-session/inter-session/*/skills/inter-session/bin | sort -V | tail -1) 2>/dev/null | head -1 )
 LOGDIR="$HOME/.inter-session"
 mkdir -p "$LOGDIR"
 LOG="$LOGDIR/watchdog.log"

@@ -70,7 +70,8 @@ to the hub (`lane_target` / `run_lane`, tests in `tests/test_lane_mode.py`).
 The positional form `server.py 127.0.0.1 9473 <hub> 9473` is the lane itself.
 The hub runs the unmodified server with `--host <tailnet ip>` from a copy at
 `<data_dir>/hub/bin/` under systemd (`scripts/hub/`). Fleet scripts in
-`scripts/` locate the plugin with `~/.claude/plugins/cache/*/*/*/skills/inter-session/bin`.
+`scripts/` locate the plugin as `~/.claude/plugins/cache/*/interserver/*/skills/inter-session/bin`,
+falling back to the old `inter-session` cache (never `sort -V` across both: it picks the old one).
 Don't reintroduce the old wrapper that overwrote the plugin's `server.py`.
 
 ## Common commands
