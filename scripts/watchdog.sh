@@ -18,7 +18,7 @@ set -uo pipefail
 # lane_keepalive() non vede il forwarder ("LANE: restart FAILED").
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
-DATA="$HOME/.claude/data/inter-session"
+DATA="${INTER_SESSION_DATA_DIR:-$HOME/.claude/data/inter-session}"
 BIN=$( (ls -d "$HOME"/.claude/plugins/cache/*/interserver/*/skills/inter-session/bin | sort -V | tail -1; ls -d "$HOME"/.claude/plugins/cache/inter-session/inter-session/*/skills/inter-session/bin | sort -V | tail -1) 2>/dev/null | head -1 )
 LOGDIR="$HOME/.inter-session"
 mkdir -p "$LOGDIR"
@@ -30,18 +30,27 @@ LOOP=""
 say() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 
 # --- find claude MAIN processes (exclude helpers/daemons) -------------------
+# Desktop Code sessions run the CLI from
+# ~/Library/Application Support/Claude/claude-code/<ver>/<hash>/claude.app/Contents/MacOS/claude.
+# That path is longer than cron's default ps width, so without -ww the
+# executable falls off the line and the process is invisible. Arguments
+# on the same line (node_modules, --mcp-config, Helper) must not hide it.
+# The Electron host is Claude.app and is not a session.
+DESKTOP_CLI="claude.app/Contents/MacOS/claude"
 claude_pids() {
-  ps -eo pid=,command= | awk '
-    /[c]laude/ {
-      # keep bare "claude", "claude -r", "claude --resume ..." (main TUI processes)
-      if ($0 ~ /\/claude( |$)/ || $0 ~ /^[ ]*[0-9]+ claude( |$)/) {
-        # un client tmux (`tmux new -A -s a-x ... claude -r`) resta vivo mentre
-        # resta attaccato e porta "claude" nel comando: non e un TUI. Armava un
-        # seat fantasma che si prendeva il nome base di quello vero (2026-11-27).
-        # Nessun apostrofo in questo commento: siamo dentro awk con quote singole.
-        if ($0 ~ /^[ ]*[0-9]+ tmux( |$)/) next
-        if ($0 !~ /bg-|daemon|mcp|attach|helper|npm|node/) print $1
-      }
+  ps -axww -o pid=,command= | awk -v desktop="$DESKTOP_CLI" '
+    {
+      line = $0
+      is_desktop = index(line, desktop)
+      is_cli = (line ~ /\/claude( |$)/ || line ~ /^[ ]*[0-9]+ claude( |$)/)
+      if (!is_desktop && !is_cli) next
+      # un client tmux (`tmux new -A -s a-x ... claude -r`) resta vivo mentre
+      # resta attaccato e porta "claude" nel comando: non e un TUI. Armava un
+      # seat fantasma che si prendeva il nome base di quello vero (2026-11-27).
+      # Nessun apostrofo in questo commento: siamo dentro awk con quote singole.
+      if (line ~ /^[ ]*[0-9]+ tmux( |$)/) next
+      if (!is_desktop && line ~ /bg-|daemon|mcp|attach|helper|npm|node/) next
+      print $1
     }'
   # I brain girano come "node <path>/claude" (nome processo senza "claude"):
   # l'awk sopra li salta e i loro seat non venivano MAI riarmati (2026-11-18).
@@ -137,6 +146,53 @@ young() {  # $1 = pid -> esce 0 se il processo ha meno di MIN_AGE secondi
   [ $((10#$d*86400 + 10#$h*3600 + 10#$m*60 + 10#$s)) -lt "$MIN_AGE" ]
 }
 
+# A desktop Code session outlives the pid the seat file is named after.
+# The app tracks the CLI process group ("learned CLI process group");
+# the leader, or a short-lived wrapper the seat was keyed to, can exit
+# while the bundled CLI is still in that group. kill -0 on the key pid
+# alone then reaps a seat the app still has open (2026-12-03).
+desktop_group_has_cli() {  # $1 = pgid -> 0 if a member is the desktop CLI
+  local g="$1"
+  [ -n "$g" ] && [ "$g" != "0" ] && [ "$g" != "1" ] || return 1
+  ps -axww -o pgid=,command= | awk -v g="$g" -v desktop="$DESKTOP_CLI" '
+    $1 == g && index($0, desktop) { found = 1 }
+    END { exit found ? 0 : 1 }
+  '
+}
+
+seat_owner_alive() {  # $1 = seat key pid, $2 = listener pid -> 0 if the session is still open
+  local key="$1" listener="$2" pgid
+  kill -0 "$key" 2>/dev/null && return 0
+  if [ -n "$listener" ] && kill -0 "$listener" 2>/dev/null; then
+    pgid=$(ps -p "$listener" -o pgid= 2>/dev/null | tr -d ' ')
+    desktop_group_has_cli "$pgid" && return 0
+  fi
+  # The key pid was the group leader and has exited; members remain.
+  if kill -0 "-$key" 2>/dev/null && desktop_group_has_cli "$key"; then
+    return 0
+  fi
+  return 1
+}
+
+reap_stale_seats() {  # sets reaped (caller's local, bash dynamic scope)
+  local f tpid cpid
+  reaped=0
+  for f in "$DATA"/clients/*.session; do
+    [ -f "$f" ] || continue
+    tpid=$(basename "$f" .session)
+    cpid=$(python3 -c "import json;print(json.load(open('$f')).get('listener_pid',0))" 2>/dev/null)
+    [ "$cpid" = "0" ] && continue
+    if seat_owner_alive "$tpid" "$cpid"; then
+      continue
+    fi
+    if kill -0 "$cpid" 2>/dev/null && kill "$cpid" 2>/dev/null; then
+      reaped=$((reaped+1))
+      say "REAP: stale seat client $cpid (TUI $tpid gone)"
+    fi
+    rm -f "$f" "$DATA/clients/$tpid.lock"
+  done
+}
+
 monitor_alive() {  # $1 = claude pid -> echoes "name" if healthy, "" otherwise
   local f="$DATA/clients/$1.session"
   [ -f "$f" ] || return 1
@@ -205,20 +261,7 @@ run_once() {
   # inverso il client nuovo si presentava all'hub mentre quello della sessione
   # precedente era ancora registrato con lo stesso nome, e l'hub lo suffissava
   # (local-workspace-2, craftlead-2-2-2) a ogni riavvio di una sessione.
-  for f in "$DATA"/clients/*.session; do
-    [ -f "$f" ] || continue
-    local tpid cpid
-    tpid=$(basename "$f" .session)
-    cpid=$(python3 -c "import json;print(json.load(open('$f')).get('listener_pid',0))" 2>/dev/null)
-    [ "$cpid" = "0" ] && continue
-    if ! kill -0 "$tpid" 2>/dev/null; then
-      if kill -0 "$cpid" 2>/dev/null && kill "$cpid" 2>/dev/null; then
-        reaped=$((reaped+1))
-        say "REAP: stale seat client $cpid (TUI $tpid gone)"
-      fi
-      rm -f "$f" "$DATA/clients/$tpid.lock"
-    fi
-  done
+  reap_stale_seats
   # all'hub serve un istante per registrare la disconnessione e liberare il nome
   [ "$reaped" -eq 0 ] || sleep 1
   # lock di TUI morti: innocui (flock si rilascia alla morte) ma si accumulano da settimane
@@ -263,16 +306,18 @@ run_once() {
   say "watchdog: $ok healthy, $armed re-armed, $reaped stale seat(s) reaped"
 }
 
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --loop) LOOP="${2:-30}"; shift 2 ;;
-    *) shift ;;
-  esac
-done
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --loop) LOOP="${2:-30}"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
 
-if [ -n "$LOOP" ]; then
-  say "watchdog: loop mode every ${LOOP}s"
-  while true; do run_once; sleep "$LOOP"; done
-else
-  run_once
+  if [ -n "$LOOP" ]; then
+    say "watchdog: loop mode every ${LOOP}s"
+    while true; do run_once; sleep "$LOOP"; done
+  else
+    run_once
+  fi
 fi
