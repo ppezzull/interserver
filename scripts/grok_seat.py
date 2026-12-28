@@ -71,7 +71,12 @@ def seat_proc_alive(state: dict) -> bool:
                 return True
         except OSError:
             pass
-    state_file = state_path(state.get("name") or "")
+    # The state file to match is the one REQUESTED (state_path(name)), not
+    # the won name inside it: after the fallback ladder writes name
+    # "nebula-3" into nebula.json, the ensure command still says "nebula" —
+    # matching the won name would never find the listener (field-tested by
+    # grok-nebula, 2026-12-28: ensure spawned duplicates).
+    state_file = state_path(state.get("requested") or "")
     try:
         out = subprocess.run(["pgrep", "-f", "bus_remote_seat.py listen"],
                              capture_output=True, text=True, timeout=5)
@@ -109,6 +114,12 @@ def spawn(name: str, hub: str, py: str) -> int:
         time.sleep(0.5)
         st = read_state(name)
         if st.get("name"):
+            # remember which state FILE this seat was requested under, so
+            # seat_proc_alive() can match /proc/<pid>/environ even after the
+            # name ladder won a different name (nebula -> nebula-3)
+            if not st.get("requested"):
+                st["requested"] = name
+                state_path(name).write_text(json.dumps(st))
             print(f"seat live: name='{st.get('name')}' pid={st.get('pid')}")
             return 0
     print("seat spawned; state file not written yet (check the log)")
