@@ -106,7 +106,30 @@ def read_watermark(session_id: str, floor: str) -> str:
 
 
 def advance(session_id: str, ts: str) -> None:
-    watermark_path(session_id).write_text(ts)
+    """Monotonic advance under an exclusive flock. Two hook runs can
+    interleave (Grok may fire stop hooks concurrently, e.g. on followup
+    turns): without max()+lock the older run regresses the watermark and
+    the next run re-delivers already-processed messages (observed
+    2026-12-28: a broadcast was handed over twice)."""
+    p = watermark_path(session_id)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, "a+") as f:
+        try:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+            f.seek(0)
+            current = f.read().strip()
+            newest = max(ts, current) if current else ts
+            f.seek(0)
+            f.truncate()
+            f.write(newest)
+            f.flush()
+            os.fsync(f.fileno())
+            fcntl.flock(f, fcntl.LOCK_UN)
+        except (ImportError, OSError):
+            f.seek(0)
+            f.truncate()
+            f.write(max(ts, f.read().strip() if f.seek(0) == 0 else "") or ts)
 
 
 def parse_lines(text: str) -> list:
