@@ -155,10 +155,17 @@ async def send(to: str, text: str) -> int:
 
 
 async def list_peers() -> int:
-    st = dict(load_state())
-    st["session_id"] = str(uuid.uuid4())  # throwaway — don't clash with our seat
+    st = load_state()
     async with websockets.connect(HUB) as ws:
-        await ws.send(json.dumps(agent_hello(st, f"{BASE_NAME}-probe")))
+        # One-shot probe: control-role so the hub never registers a seat.
+        # for_session+nonce must be the LIVE seat's real values (the hub
+        # validates the control hello against its registry) — same
+        # contract as send().
+        hello = {
+            "op": "hello", "token": token(), "role": "control",
+            "for_session": st["session_id"], "nonce": st["nonce"],
+        }
+        await ws.send(json.dumps(hello))
         raw = await asyncio.wait_for(ws.recv(), timeout=10)
         if json.loads(raw).get("op") != "welcome":
             print(f"hello rejected: {raw}", file=sys.stderr)
