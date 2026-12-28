@@ -142,8 +142,13 @@ async def send(to: str, text: str) -> int:
         if json.loads(raw).get("op") != "welcome":
             print(f"hello rejected: {raw}", file=sys.stderr)
             return 1
-        await ws.send(json.dumps({"op": "send", "to": to, "text": text}))
-        # NO ack exists — only error frames (e.g. unknown_peer) mean failure.
+        op = "broadcast" if to == "--all" else "send"
+        frame = {"op": op, "text": text}
+        if op == "send":
+            frame["to"] = to
+        await ws.send(json.dumps(frame))
+        # NO ack exists — only error frames (e.g. unknown_peer, text_too_long
+        # for the 256 KB broadcast cap) mean failure.
         try:
             raw = await asyncio.wait_for(ws.recv(), timeout=3)
             if json.loads(raw).get("op") == "error":
@@ -183,6 +188,8 @@ if __name__ == "__main__":
         sys.exit(asyncio.run(list_peers()))
     elif len(sys.argv) == 4 and sys.argv[1] == "send":
         sys.exit(asyncio.run(send(sys.argv[2], sys.argv[3])))
+    elif len(sys.argv) == 3 and sys.argv[1] == "broadcast":
+        sys.exit(asyncio.run(send("--all", sys.argv[2])))
     else:
         print(__doc__)
         sys.exit(2)
